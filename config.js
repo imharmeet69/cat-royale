@@ -15,6 +15,22 @@ export const PLAYER = {
   slots: 2,
 };
 
+// Shown in the menu and in /api/version, so you can see which version a server runs.
+export const GAME_VERSION = '2.0.0';
+
+// Respawn mode: every cat has a few lives. Most soaks at the end = Cat King.
+export const LIVES = 5;
+// Seconds before you come back: 3 s after your first soak, rising evenly to 5 s for your last respawn.
+export const RESPAWN_MIN = 3;
+export const RESPAWN_MAX = 5;
+export function respawnDelay(deaths, lives = LIVES) {
+  const steps = Math.max(1, lives - 2); // respawns available = lives - 1
+  const t = Math.min(1, Math.max(0, (deaths - 1) / steps));
+  return Math.round((RESPAWN_MIN + (RESPAWN_MAX - RESPAWN_MIN) * t) * 10) / 10;
+}
+export const SPAWN_SHIELD = 3;    // seconds of no damage after respawning (ends early if you shoot)
+export const MATCH_TIME = 420;    // the match ends after 7 minutes (or when one cat has lives left)
+
 // Five playable cat breeds.
 export const BREEDS = {
   tabby: {
@@ -93,15 +109,20 @@ export const ITEMS = {
 };
 export const TREAT_IDS = ['fish', 'tuna', 'catnip'];
 
-// The shrinking safe zone. Outside it is the "Bath Storm".
-export const ZONE_START_RADIUS = 290;
-export const ZONE_PHASES = [
-  { wait: 45, shrink: 30, r: 150, dps: 1 },
-  { wait: 35, shrink: 25, r: 85, dps: 2 },
-  { wait: 30, shrink: 22, r: 45, dps: 4 },
-  { wait: 25, shrink: 20, r: 20, dps: 7 },
-  { wait: 20, shrink: 20, r: 0, dps: 12 },
-];
+// The shrinking safe zone ("Bath Storm"), sized to the map.
+// Slow on purpose: about 7.5 minutes from the first wait to the final circle.
+export function zonePlan(half) {
+  return {
+    start: half * 1.45,
+    phases: [
+      { wait: 75, shrink: 50, r: half * 0.62, dps: 1 },
+      { wait: 60, shrink: 45, r: half * 0.38, dps: 2 },
+      { wait: 50, shrink: 40, r: half * 0.2, dps: 3 },
+      { wait: 40, shrink: 30, r: half * 0.08, dps: 5 },
+      { wait: 30, shrink: 30, r: 0, dps: 8 },
+    ],
+  };
+}
 
 export const BOT_NAMES = [
   'Mittens', 'Whiskers', 'Biscuit', 'Pumpkin', 'Noodle', 'Mochi', 'Pickles', 'Socks',

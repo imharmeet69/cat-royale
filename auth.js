@@ -147,3 +147,59 @@ export class LoginGuard {
   }
   success(name) { this.map.delete(name.toLowerCase()); }
 }
+
+// ---------- Sign-up proof-of-work ----------
+// Replaces a hard "N accounts per hour" cap: anyone can make as many accounts as
+// they like, but each one costs a little CPU in the browser. The cost grows for an
+// IP that keeps signing up quickly, so mass account farming gets very slow while a
+// family sharing one Wi-Fi barely notices.
+export class SignupChallenges {
+  constructor({ baseBits = 16, maxBits = 24, ttlMs = 5 * 60_000 } = {}) {
+    this.baseBits = baseBits; this.maxBits = maxBits; this.ttlMs = ttlMs;
+    this.pending = new Map(); // id -> { salt, bits, exp }
+    this.recent = new Map();  // ip -> [timestamps of successful sign-ups]
+  }
+  bitsFor(ip) {
+    const now = Date.now();
+    const list = (this.recent.get(ip) || []).filter((t) => now - t < 3600_000);
+    const extra = Math.max(0, list.length - 2); // 3rd+ account in an hour costs 2x, 4x, …
+    return Math.min(this.maxBits, this.baseBits + extra);
+  }
+  issue(ip) {
+    if (this.pending.size > 20000) this.sweep();
+    if (this.pending.size > 20000) return null;
+    const id = crypto.randomBytes(12).toString('hex');
+    const salt = crypto.randomBytes(16).toString('hex');
+    const bits = this.bitsFor(ip);
+    this.pending.set(id, { salt, bits, exp: Date.now() + this.ttlMs });
+    return { id, salt, bits };
+  }
+  /** Single use: the challenge is consumed whether or not the answer is right. */
+  verify(id, nonce) {
+    if (typeof id !== 'string' || !Number.isSafeInteger(nonce) || nonce < 0) return false;
+    const c = this.pending.get(id);
+    if (!c) return false;
+    this.pending.delete(id);
+    if (c.exp < Date.now()) return false;
+    const h = crypto.createHash('sha256').update(`${c.salt}:${nonce}`).digest();
+    let zeros = 0;
+    for (const byte of h) {
+      if (byte === 0) { zeros += 8; continue; }
+      zeros += Math.clz32(byte) - 24; break;
+    }
+    return zeros >= c.bits;
+  }
+  recordSignup(ip) {
+    const now = Date.now();
+    const list = (this.recent.get(ip) || []).filter((t) => now - t < 3600_000);
+    list.push(now); this.recent.set(ip, list);
+  }
+  sweep() {
+    const now = Date.now();
+    for (const [k, c] of this.pending) if (c.exp < now) this.pending.delete(k);
+    for (const [ip, list] of this.recent) {
+      const keep = list.filter((t) => now - t < 3600_000);
+      if (keep.length) this.recent.set(ip, keep); else this.recent.delete(ip);
+    }
+  }
+}

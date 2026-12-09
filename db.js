@@ -2,8 +2,18 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const dir = process.env.DATA_DIR || path.resolve('data');
-fs.mkdirSync(dir, { recursive: true });
+// DATA_DIR is where accounts are saved (a disk on Render, /var/lib/cat-royale on Oracle).
+// If that folder can't be created (e.g. Render's free plan has no disk), fall back to ./data
+// instead of crashing, so the server still starts.
+let dir = process.env.DATA_DIR || path.resolve('data');
+try {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.accessSync(dir, fs.constants.W_OK);
+} catch (e) {
+  console.warn(`⚠️  Can't use DATA_DIR "${dir}" (${e.code}). Saving to ./data instead — accounts are lost when this server restarts.`);
+  dir = path.resolve('data');
+  fs.mkdirSync(dir, { recursive: true });
+}
 
 export const db = new DatabaseSync(path.join(dir, 'cat-royale.db'));
 db.exec(`
@@ -59,6 +69,8 @@ export const q = {
   deleteUserSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
   deleteOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?'),
   purgeSessions: db.prepare('DELETE FROM sessions WHERE expires_at < ?'),
+  // Accounts that never finished a match are removed after a week.
+  purgeUnverified: db.prepare('DELETE FROM users WHERE matches = 0 AND created_at < ?'),
 
   friends: db.prepare(`SELECT u.id, u.username, u.player_tag, u.breed, u.wins FROM friendships f
                        JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? ORDER BY u.username`),

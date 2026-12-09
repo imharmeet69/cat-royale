@@ -73,11 +73,13 @@ export class TouchControls {
     this.mapBtn = btn('small map', '🗺️', () => game.toggleBigMap());
     this.pauseBtn = btn('small pause', '⏸', () => game.showPause());
     this.nextBtn = btn('next', '👁 Watch next cat', () => game.cycleSpectate());
+    // Always reachable while you're soaked (waiting to respawn or out of lives).
+    this.leaveBtn = btn('small leave', '🏠 Lobby', () => game.leave());
 
     this.root = el('div', { id: 'touch' },
       this.knobBase,
       el('div', { class: 'treats-col' }, Object.values(this.treatBtns)),
-      el('div', { class: 'top-btns' }, this.mapBtn, this.pauseBtn),
+      el('div', { class: 'top-btns' }, this.mapBtn, this.pauseBtn, this.leaveBtn),
       this.fireBtnL, this.fireBtn, this.aimBtn, this.jumpBtn, this.reloadBtn, this.swapBtn, this.pickBtn, this.nextBtn);
     parent.append(this.root);
 

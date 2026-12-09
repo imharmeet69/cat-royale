@@ -1,6 +1,5 @@
 // Simple but scrappy bot AI for filling empty seats.
 import { BREEDS, WEAPONS, ITEMS, PLAYER } from './config.js';
-import * as W from './world.js';
 
 const WEAPON_RANK = { pistol: 1, shotgun: 2, rifle: 3, sniper: 3, balloon: 4 };
 const PREF_DIST = { pistol: 14, rifle: 18, shotgun: 7, sniper: 38, balloon: 20 };
@@ -20,10 +19,10 @@ function bestWeaponRank(p) {
   return r;
 }
 
-function canSee(p, q) {
+function canSee(m, p, q) {
   const e1 = p.y + PLAYER.eyeHeight * BREEDS[p.breed].scale;
   const e2 = q.y + 1.0 * BREEDS[q.breed].scale;
-  return W.lineOfSight(p.x, e1, p.z, q.x, e2, q.z);
+  return m.W.lineOfSight(p.x, e1, p.z, q.x, e2, q.z);
 }
 
 function think(p, m) {
@@ -39,7 +38,7 @@ function think(p, m) {
     let range = bd;
     if (m.time < 22 && q.id !== b.threat) continue; // settle in and loot first
     if (q.id === b.threat && m.players.get(q.id)?.alive) range = Math.max(bd, d.sight * 1.4);
-    if (dd < range && (dd < 6 || canSee(p, q))) { best = q; bd = Math.min(bd, dd); }
+    if (dd < range && (dd < 6 || canSee(m, p, q))) { best = q; bd = Math.min(bd, dd); }
   }
   if (best) {
     if (b.target !== best.id) b.reactT = d.reaction * (0.7 + m.rnd() * 0.6);
@@ -73,11 +72,11 @@ function think(p, m) {
 
   const w = p.slots[p.slot];
   const lowWater = p.reserve < 20 && (!w || w.tank < WEAPONS[w.type].tank * 0.5);
-  if (lowWater || (b.mode === 'water' && W.inWater(p.x, p.z) && p.reserve < p.maxReserve * 0.8)) {
+  if (lowWater || (b.mode === 'water' && m.W.inWater(p.x, p.z) && p.reserve < p.maxReserve * 0.8)) {
     b.mode = 'water';
-    if (W.inWater(p.x, p.z)) { b.goal = null; if (w && w.tank < WEAPONS[w.type].tank) m.startReload(p); return; }
+    if (m.W.inWater(p.x, p.z)) { b.goal = null; if (w && w.tank < WEAPONS[w.type].tank) m.startReload(p); return; }
     let rp = null, rd = 1e9;
-    for (const [x, zz] of W.RIVER_POINTS) {
+    for (const [x, zz] of m.W.RIVER_POINTS) {
       const dd = Math.hypot(x - p.x, zz - p.z);
       if (dd < rd && Math.hypot(x - z.tcx, zz - z.tcz) < z.r) { rd = dd; rp = [x, zz]; }
     }
@@ -110,7 +109,7 @@ function think(p, m) {
 
   // ---- wander inside the safe zone ----
   if (!b.goal || b.goalType !== 'wander') {
-    const a = m.rnd() * Math.PI * 2, r = Math.min(z.r, 150) * 0.7 * Math.sqrt(m.rnd());
+    const a = m.rnd() * Math.PI * 2, r = Math.min(z.r, m.W.PLAY_HALF) * 0.7 * Math.sqrt(m.rnd());
     b.goal = { x: z.cx + Math.cos(a) * r, z: z.cz + Math.sin(a) * r }; b.goalType = 'wander';
   }
   b.mode = 'wander';
@@ -155,15 +154,15 @@ export function botUpdate(p, m, dt) {
   if (ml > 0) { mx /= ml; mz /= ml; }
 
   const br = BREEDS[p.breed];
-  const water = W.inWater(p.x, p.z);
+  const water = m.W.inWater(p.x, p.z);
   const speed = PLAYER.baseSpeed * br.speed * (sprint && !p.using ? PLAYER.sprintMul : 1) * (water ? PLAYER.waterSpeedMul : 1) *
     (p.boostUntil > m.time ? ITEMS.catnip.boostMul : 1) * (p.using ? 0.5 : 1);
   if (ml > 0) {
     const pos = { x: p.x + mx * speed * dt, y: p.y, z: p.z + mz * speed * dt };
-    W.resolveCollision(pos, PLAYER.radius * br.scale * 0.8);
+    m.W.resolveCollision(pos, PLAYER.radius * br.scale * 0.8);
     p.x = pos.x; p.z = pos.z;
   }
-  p.y = W.groundY(p.x, p.z);
+  p.y = m.W.groundY(p.x, p.z);
   p.moving = ml > 0; p.sprint = sprint;
 
   // stuck detection
